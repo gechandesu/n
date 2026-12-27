@@ -1,0 +1,104 @@
+#!/bin/sh
+
+FILE=
+NOTES="${NOTES-"$HOME/Documents"}"
+# shellcheck disable=SC2088
+case $NOTES in
+    '~')   NOTES="$HOME" ;;
+    '~/'*) NOTES="$HOME/${NOTES#\~/}" ;;
+esac
+EDITOR="${EDITOR:-vim}"
+STATEDIR="${XDG_STATE_HOME:-"$HOME/.local/state"}"
+HSTFILE="$STATEDIR/noteshst"
+NOTESHST="${NOTESHST:-100}"
+NOTESHST="$(( NOTESHST + 1 ))"
+VERSION="$0 version 1"
+HELP="Usage:
+    $0 [OPTION] [COMMAND] [FILE]
+
+Commands:
+  h, help           print this help message and exit
+  v, version        print version info and exit
+  o, open [FILE]    open file or notes dir (if no file) via xdg-open
+  c, cat FILE       print file to standard output
+  hist              print last opened files list and exit
+  whist             wipe last opened files history
+  l, last           reopen the last opened file in \$EDITOR
+  ls                list files and dirs in notes dir
+  lsf               list files in notes dir
+  lsr               the same as lsf, but sorted relative paths
+  lsd               list dirs in notes dir
+  t, tree           print notes dir tree
+  p, path [FILE]    print absolute path to the file or notes dir and exit
+  s, search QUERY   search in notes dir by \`grep -rni\`
+  g, grep ARGS...   search in notes dir by grep with custom options
+  mv SRC DST        move/rename file (paths are relative to notes dir)
+  rm FILE           remove file (path is relative to notes dir)
+  rmrf FILE         the same as rm, but forced and recursive.
+
+Options:
+  -h, --help        print this help message and exit
+  -v, --version     print version info and exit
+
+Environment:
+  EDITOR            text editor to use
+  NOTES             path to directory with notes, defaults to ~/Documents
+  NOTESHST          size of last opened notes history, default is 100
+"
+
+# Handle eager options before attempting to use $NOTES
+case "$1" in
+    -h|--help|-help|h|help) printf '%s\n' "$HELP"; exit 0;;
+    -v|--version|-version|v|version) printf '%s\n' "$VERSION"; exit 0;;
+    *) ;;
+esac
+
+if [ -z "$NOTES" ]; then
+    # shellcheck disable=SC2016
+    printf '%s: $NOTES environment variable is unset or empty\n' "$0" >&2; exit 1
+fi
+
+mkdir -p -- "$STATEDIR" || exit "$?"
+mkdir -p -- "$NOTES" || exit "$?"
+cd -- "$NOTES" || exit "$?" # this is important
+if [ ! -f "$HSTFILE" ]; then
+    printf '\n' > "$HSTFILE"
+fi
+
+while _=$(( "$#" )); do
+    case "$1" in
+        o|open) xdg-open "$NOTES/$2"; exit "$?";;
+        c|cat) cat "$2"; exit "$?";;
+        hist) cat "$HSTFILE"; exit "$?";;
+        whist) rm "$HSTFILE"; exit "$?";;
+        l|last) FILE="$(head -n 1 "$HSTFILE")"; shift "$#";;
+        ls)  find "$NOTES"; exit "$?";;
+        lsf) find "$NOTES" -type f; exit "$?";;
+        lsr) find "$NOTES" -type f | sed "s%$NOTES/%%g" | sort; exit "$?";;
+        lsd) find "$NOTES" -type d; exit "$?";;
+        t|tree) tree -FC; exit "$?";;
+        p|path) printf '%s/%s\n' "$NOTES" "$2" | sed 's%//%/%g'; exit "$?";;
+        s|search) grep -rni -e "$2"; exit "$?";;
+        g|grep) shift; grep -r "$@"; exit "$?";;
+        mv) shift; mv -iv -- "$1" "$2"; exit "$?";;
+        rm) shift; rm -v -- "$1"; exit "$?";;
+        rmrf) shift; rm -rf -- "$1"; exit "$?";;
+        *)
+            if [ -n "$1" ]; then
+                FILE="$1"; shift
+            else
+                break
+            fi
+            ;;
+    esac
+done
+
+# Update HSTFILE
+if test -n "$FILE"; then
+    # Insert FILE to HSTFILE begin, truncate file to NOTESHST lines
+    sed -e "1i $FILE" -e "$NOTESHST,\$d" "$HSTFILE" > "$HSTFILE~"
+    uniq < "$HSTFILE~" > "$HSTFILE" # remove duplicate entries in HSTFILE
+fi
+
+# shellcheck disable=SC2086
+"$EDITOR" $FILE

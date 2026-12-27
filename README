@@ -1,0 +1,15 @@
+`n` (`n!`, `nexclamation` or `note`) is a tiny plain text notes manager.
+
+`n` was designed to allow easy access to notes regardless of the current
+working directory e.g. just run `n note.txt` to open ~/Documents/note.txt.
+Check the built-in help with `n --help` or read the help in the source code.
+
+Using `n` without the autocompletion script is difficult, so install it.
+Run `make install` to install the program with bash completion for user.
+
+Manual installation:
+
+    install -v -Dm755 n $HOME/.local/bin/n
+    install -v -Dm644 completion.bash \
+        ${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions/n
+    ln -v -s n $HOME/.local/bin/n! # optional
