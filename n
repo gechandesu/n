@@ -8,11 +8,11 @@ case $NOTES in
     '~/'*) NOTES="$HOME/${NOTES#\~/}" ;;
 esac
 EDITOR="${EDITOR:-vim}"
-STATEDIR="${XDG_STATE_HOME:-"$HOME/.local/state"}"
-HSTFILE="$STATEDIR/noteshst"
+XDG_STATE_HOME="${XDG_STATE_HOME:-"$HOME/.local/state"}"
+HSTFILE="$XDG_STATE_HOME/noteshst"
 NOTESHST="${NOTESHST:-100}"
 NOTESHST="$(( NOTESHST + 1 ))"
-VERSION="$0 version 1"
+VERSION="$0 version 1.1"
 HELP="Usage:
     $0 [OPTION] [COMMAND] [FILE]
 
@@ -26,7 +26,7 @@ Commands:
   l, last           reopen the last opened file in \$EDITOR
   ls                list files and dirs in notes dir
   lsf               list files in notes dir
-  lsr               the same as lsf, but sorted relative paths
+  lsr               the same as lsf, but prints sorted relative paths
   lsd               list dirs in notes dir
   t, tree           print notes dir tree
   p, path [FILE]    print absolute path to the file or notes dir and exit
@@ -43,7 +43,8 @@ Options:
 Environment:
   EDITOR            text editor to use
   NOTES             path to directory with notes, defaults to ~/Documents
-  NOTESHST          size of last opened notes history, default is 100
+  NOTESHST          size of opened notes history, default is 100
+  XDG_STATE_HOME    basedir for notes history file, ~/.local/state by default
 "
 
 # Handle eager options before attempting to use $NOTES
@@ -58,10 +59,10 @@ if [ -z "$NOTES" ]; then
     printf '%s: $NOTES environment variable is unset or empty\n' "$0" >&2; exit 1
 fi
 
-mkdir -p -- "$STATEDIR" || exit "$?"
+mkdir -p -- "$XDG_STATE_HOME" || exit "$?"
 mkdir -p -- "$NOTES" || exit "$?"
 cd -- "$NOTES" || exit "$?" # this is important
-if [ ! -f "$HSTFILE" ]; then
+if [ "$NOTESHST" -ne 0 ] && [ ! -f "$HSTFILE" ]; then
     printf '\n' > "$HSTFILE"
 fi
 
@@ -69,19 +70,19 @@ while _=$(( "$#" )); do
     case "$1" in
         o|open) xdg-open "$NOTES/$2"; exit "$?";;
         c|cat) cat "$2"; exit "$?";;
-        hist) cat "$HSTFILE"; exit "$?";;
-        whist) rm "$HSTFILE"; exit "$?";;
-        l|last) FILE="$(head -n 1 "$HSTFILE")"; shift "$#";;
+        hist) test -f "$HSTFILE" && cat "$HSTFILE"; exit "$?";;
+        whist) test -f "$HSTFILE" && rm "$HSTFILE"; exit "$?";;
+        l|last) test -f "$HSTFILE" && FILE="$(head -n 1 "$HSTFILE")"; shift "$#";;
         ls)  find "$NOTES"; exit "$?";;
         lsf) find "$NOTES" -type f; exit "$?";;
         lsr) find "$NOTES" -type f | sed "s%$NOTES/%%g" | sort; exit "$?";;
         lsd) find "$NOTES" -type d; exit "$?";;
         t|tree) tree -FC; exit "$?";;
         p|path) printf '%s/%s\n' "$NOTES" "$2" | sed 's%//%/%g'; exit "$?";;
-        s|search) grep -rni -e "$2"; exit "$?";;
+        s|search) grep -rni --color=auto -e "$2"; exit "$?";;
         g|grep) shift; grep -r "$@"; exit "$?";;
-        mv) shift; mv -iv -- "$1" "$2"; exit "$?";;
-        rm) shift; rm -v -- "$1"; exit "$?";;
+        mv) shift; mv -i -- "$1" "$2"; exit "$?";;
+        rm) shift; rm -- "$1"; exit "$?";;
         rmrf) shift; rm -rf -- "$1"; exit "$?";;
         *)
             if [ -n "$1" ]; then
@@ -94,10 +95,11 @@ while _=$(( "$#" )); do
 done
 
 # Update HSTFILE
-if test -n "$FILE"; then
-    # Insert FILE to HSTFILE begin, truncate file to NOTESHST lines
+if [ -n "$FILE" ] && [ "$NOTESHST" -ne 0 ]; then
+    # Insert FILE to the first line, truncate file to NOTESHST lines
     sed -e "1i $FILE" -e "$NOTESHST,\$d" "$HSTFILE" > "$HSTFILE~"
-    uniq < "$HSTFILE~" > "$HSTFILE" # remove duplicate entries in HSTFILE
+    uniq < "$HSTFILE~" > "$HSTFILE"
+    rm "$HSTFILE~"
 fi
 
 # shellcheck disable=SC2086
