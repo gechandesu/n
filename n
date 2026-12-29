@@ -1,5 +1,7 @@
 #!/bin/sh
 
+set -e -o pipefail
+
 FILE=
 NOTES="${NOTES-"$HOME/Documents"}"
 # shellcheck disable=SC2088
@@ -11,8 +13,10 @@ EDITOR="${EDITOR:-vim}"
 XDG_STATE_HOME="${XDG_STATE_HOME:-"$HOME/.local/state"}"
 HSTFILE="$XDG_STATE_HOME/noteshst"
 NOTESHST="${NOTESHST:-100}"
-NOTESHST="$(( NOTESHST + 1 ))"
-VERSION="$0 version 1.1"
+if [ "$NOTESHST" -ne 0 ]; then
+    NOTESHST="$(( NOTESHST + 1 ))"
+fi
+VERSION="$0 version 1.2"
 HELP="Usage:
     $0 [OPTION] [COMMAND] [FILE]
 
@@ -20,7 +24,7 @@ Commands:
   h, help           print this help message and exit
   v, version        print version info and exit
   o, open [FILE]    open file or notes dir (if no file) via xdg-open
-  c, cat FILE       print file to standard output
+  c, cat FILE...    print file to standard output
   hist              print last opened files list and exit
   whist             wipe last opened files history
   l, last           reopen the last opened file in \$EDITOR
@@ -33,8 +37,8 @@ Commands:
   s, search QUERY   search in notes dir by \`grep -rni\`
   g, grep ARGS...   search in notes dir by grep with custom options
   mv SRC DST        move/rename file (paths are relative to notes dir)
-  rm FILE           remove file (path is relative to notes dir)
-  rmrf FILE         the same as rm, but forced and recursive.
+  rm FILE...        remove file (path is relative to notes dir)
+  rmrf FILE...      the same as rm, but forced and recursive.
 
 Options:
   -h, --help        print this help message and exit
@@ -66,10 +70,10 @@ if [ "$NOTESHST" -ne 0 ] && [ ! -f "$HSTFILE" ]; then
     printf '\n' > "$HSTFILE"
 fi
 
-while _=$(( "$#" )); do
+while [ "$#" -ne 0 ]; do
     case "$1" in
         o|open) xdg-open "$NOTES/$2"; exit "$?";;
-        c|cat) cat "$2"; exit "$?";;
+        c|cat) shift; cat "$@"; exit "$?";;
         hist) test -f "$HSTFILE" && cat "$HSTFILE"; exit "$?";;
         whist) test -f "$HSTFILE" && rm "$HSTFILE"; exit "$?";;
         l|last) test -f "$HSTFILE" && FILE="$(head -n 1 "$HSTFILE")"; shift "$#";;
@@ -82,8 +86,8 @@ while _=$(( "$#" )); do
         s|search) grep -rni --color=auto -e "$2"; exit "$?";;
         g|grep) shift; grep -r "$@"; exit "$?";;
         mv) shift; mv -i -- "$1" "$2"; exit "$?";;
-        rm) shift; rm -- "$1"; exit "$?";;
-        rmrf) shift; rm -rf -- "$1"; exit "$?";;
+        rm) shift; rm -- "$@"; exit "$?";;
+        rmrf) shift; rm -rf -- "$@"; exit "$?";;
         *)
             if [ -n "$1" ]; then
                 FILE="$1"; shift
