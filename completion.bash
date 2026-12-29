@@ -60,9 +60,11 @@ _note()
 
     # Complete for commands that expects an argument(s)
     case $cmd in
-        o|open|c|cat|p|path|rm|rmrf)
+        o|open|p|path)
             ((arg_idx == 1)) || return
             ;;
+        c|cat|rm|rmrf) # variadic arguments
+            : ;;
         mv)
             ((arg_idx == 1 || arg_idx == 2)) || return
             ;;
